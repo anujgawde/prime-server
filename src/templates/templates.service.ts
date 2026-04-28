@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { ITemplate } from './interfaces/template.interface';
+import { ITemplateUpdate } from './interfaces/template-update.interface';
 import mongoose, { Model } from 'mongoose';
 import { OrganizationTemplatesResponseDto } from './dto/orgnization-templates-response.dto';
 
@@ -8,7 +9,38 @@ export class TemplatesService {
   constructor(
     @Inject('TEMPLATE_MODEL')
     private templateModel: Model<ITemplate>,
+
+    @Inject('TEMPLATE_UPDATE_MODEL')
+    private templateUpdateModel: Model<ITemplateUpdate>,
   ) {}
+
+  async appendYjsUpdate(templateId: string, update: Buffer) {
+    await this.templateUpdateModel.create({ templateId, update });
+  }
+
+  async loadYjsUpdates(templateId: string): Promise<Buffer[]> {
+    const docs = await this.templateUpdateModel
+      .find({ templateId })
+      .sort({ createdAt: 1 })
+      .lean();
+    return docs.map((d) => Buffer.from((d.update as any).buffer ?? d.update));
+  }
+
+  async getYjsSnapshot(templateId: string): Promise<Buffer | null> {
+    const doc = await this.templateModel
+      .findById(templateId)
+      .select('yjsSnapshot')
+      .lean();
+    if (!doc?.yjsSnapshot) return null;
+    return Buffer.from((doc.yjsSnapshot as any).buffer ?? doc.yjsSnapshot);
+  }
+
+  async saveYjsSnapshot(templateId: string, snapshot: Buffer) {
+    await this.templateModel.findByIdAndUpdate(templateId, {
+      yjsSnapshot: snapshot,
+      modifiedAt: Date.now(),
+    });
+  }
 
   async getTemplates(getTemplatesDto) {
     return await this.templateModel.find(getTemplatesDto).sort({

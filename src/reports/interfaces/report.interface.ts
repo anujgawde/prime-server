@@ -6,6 +6,7 @@ export interface IReport extends Document {
   _id: string;
   name: string;
   data: any;
+  yjsSnapshot?: Buffer;
   templateId: Partial<ITemplate>;
   createdBy: Partial<IUser>;
   createAt: Date;
