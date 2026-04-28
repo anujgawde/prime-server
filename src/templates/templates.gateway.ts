@@ -39,20 +39,20 @@ export class TemplateGateway implements OnGatewayInit {
 
     client.join(templateData.docReference);
 
-    this.socket.emit('load-template', {
+    client.emit('load-template', {
       data: template.data,
       name: template.name,
     });
   }
 
-  @SubscribeMessage('send-changes')
+  @SubscribeMessage('send-template-changes')
   async sendChanges(
     @MessageBody() templateData,
     @ConnectedSocket() client: Socket,
   ) {
     client.broadcast
-      .to(templateData.documentId)
-      .emit('receive-changes', templateData.delta);
+      .to(templateData.docReference)
+      .emit('receive-template-changes', templateData.delta);
   }
 
   @SubscribeMessage('save-template')
@@ -78,6 +78,60 @@ export class TemplateGateway implements OnGatewayInit {
     @MessageBody() reportData,
     @ConnectedSocket() client: Socket,
   ) {}
+
+  // Yjs collaborative-editing channel for templates. Mirrors the report
+  // gateway protocol; see comments there.
+  @SubscribeMessage('template-yjs-join')
+  async yjsJoin(
+    @MessageBody() payload,
+    @ConnectedSocket() client: Socket,
+  ) {
+    const template = await this.templateService.findOrCreateTemplate(
+      payload.docReference,
+      payload.userId,
+      payload.organizationId,
+    );
+
+    client.join(payload.docReference);
+
+    const [snapshot, updates] = await Promise.all([
+      this.templateService.getYjsSnapshot(payload.docReference),
+      this.templateService.loadYjsUpdates(payload.docReference),
+    ]);
+
+    client.emit('template-yjs-init', {
+      snapshot,
+      updates,
+      name: template?.name,
+      data: template?.data,
+    });
+  }
+
+  @SubscribeMessage('template-yjs-update')
+  async yjsUpdate(
+    @MessageBody() payload,
+    @ConnectedSocket() client: Socket,
+  ) {
+    const update = Buffer.isBuffer(payload.update)
+      ? payload.update
+      : Buffer.from(payload.update);
+
+    await this.templateService.appendYjsUpdate(payload.docReference, update);
+
+    client.broadcast
+      .to(payload.docReference)
+      .emit('template-yjs-update', { update });
+  }
+
+  @SubscribeMessage('template-yjs-awareness')
+  async yjsAwareness(
+    @MessageBody() payload,
+    @ConnectedSocket() client: Socket,
+  ) {
+    client.broadcast
+      .to(payload.docReference)
+      .emit('template-yjs-awareness', { update: payload.update });
+  }
 
   afterInit(server: any) {
     console.log('server');

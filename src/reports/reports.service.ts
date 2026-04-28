@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { IReport } from './interfaces/report.interface';
+import { IReportUpdate } from './interfaces/report-update.interface';
 import mongoose, { Model } from 'mongoose';
 import { ITemplate } from 'src/templates/interfaces/template.interface';
 import { TemplatesService } from 'src/templates/templates.service';
@@ -10,8 +11,39 @@ export class ReportsService {
     @Inject('REPORT_MODEL')
     private reportModel: Model<IReport>,
 
+    @Inject('REPORT_UPDATE_MODEL')
+    private reportUpdateModel: Model<IReportUpdate>,
+
     readonly templateService: TemplatesService,
   ) {}
+
+  async appendYjsUpdate(reportId: string, update: Buffer) {
+    await this.reportUpdateModel.create({ reportId, update });
+  }
+
+  async loadYjsUpdates(reportId: string): Promise<Buffer[]> {
+    const docs = await this.reportUpdateModel
+      .find({ reportId })
+      .sort({ createdAt: 1 })
+      .lean();
+    return docs.map((d) => Buffer.from((d.update as any).buffer ?? d.update));
+  }
+
+  async getYjsSnapshot(reportId: string): Promise<Buffer | null> {
+    const doc = await this.reportModel
+      .findById(reportId)
+      .select('yjsSnapshot')
+      .lean();
+    if (!doc?.yjsSnapshot) return null;
+    return Buffer.from((doc.yjsSnapshot as any).buffer ?? doc.yjsSnapshot);
+  }
+
+  async saveYjsSnapshot(reportId: string, snapshot: Buffer) {
+    await this.reportModel.findByIdAndUpdate(reportId, {
+      yjsSnapshot: snapshot,
+      modifiedAt: Date.now(),
+    });
+  }
 
   async getAllReports(userId: string) {
     return await this.reportModel.find({ createdBy: userId }).sort({
