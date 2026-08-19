@@ -16,6 +16,7 @@ import { IReport } from './interfaces/report.interface';
   cors: {
     origin: '*',
   },
+  maxHttpBufferSize: 100 * 1024 * 1024,
 })
 export class ReportsGateway implements OnGatewayInit {
   constructor(
@@ -80,10 +81,7 @@ export class ReportsGateway implements OnGatewayInit {
   // binary updates via `report-yjs-update` (persisted + broadcast) and
   // ephemeral cursor/presence via `report-yjs-awareness` (broadcast only).
   @SubscribeMessage('report-yjs-join')
-  async yjsJoin(
-    @MessageBody() payload,
-    @ConnectedSocket() client: Socket,
-  ) {
+  async yjsJoin(@MessageBody() payload, @ConnectedSocket() client: Socket) {
     const report = await this.reportService.findOrCreateReport(
       payload.docReference,
       payload.userId,
@@ -107,10 +105,7 @@ export class ReportsGateway implements OnGatewayInit {
   }
 
   @SubscribeMessage('report-yjs-update')
-  async yjsUpdate(
-    @MessageBody() payload,
-    @ConnectedSocket() client: Socket,
-  ) {
+  async yjsUpdate(@MessageBody() payload, @ConnectedSocket() client: Socket) {
     const update = Buffer.isBuffer(payload.update)
       ? payload.update
       : Buffer.from(payload.update);

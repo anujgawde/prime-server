@@ -4,6 +4,7 @@ import { IReportUpdate } from './interfaces/report-update.interface';
 import mongoose, { Model } from 'mongoose';
 import { ITemplate } from 'src/templates/interfaces/template.interface';
 import { TemplatesService } from 'src/templates/templates.service';
+import * as Y from 'yjs';
 
 @Injectable()
 export class ReportsService {
@@ -76,16 +77,20 @@ export class ReportsService {
       return;
     }
     const report = await this.reportModel.findById(id);
-    const reportTemplate =
-      await this.templateService.getTemplateById(templateId);
 
     if (report) {
       return report;
     }
 
+    const reportTemplate =
+      await this.templateService.getTemplateById(templateId);
+
+    const yjsSnapshot = await this.buildSeedSnapshotFromTemplate(templateId);
+
     const reportObj = new this.reportModel({
       _id: id,
-      data: reportTemplate.data,
+      data: reportTemplate?.data,
+      yjsSnapshot,
       templateId: templateId,
       createdBy: userId,
       organizationId,
@@ -95,6 +100,23 @@ export class ReportsService {
 
     const result = await reportObj.save();
     return result;
+  }
+
+  private async buildSeedSnapshotFromTemplate(
+    templateId: string,
+  ): Promise<Buffer | null> {
+    const [snapshot, updates] = await Promise.all([
+      this.templateService.getYjsSnapshot(templateId),
+      this.templateService.loadYjsUpdates(templateId),
+    ]);
+
+    if (!snapshot && updates.length === 0) return null;
+
+    const doc = new Y.Doc();
+    if (snapshot) Y.applyUpdate(doc, new Uint8Array(snapshot));
+    for (const u of updates) Y.applyUpdate(doc, new Uint8Array(u));
+
+    return Buffer.from(Y.encodeStateAsUpdate(doc));
   }
 
   async deleteReport(reportId: string): Promise<IReport> {

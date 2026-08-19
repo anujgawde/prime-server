@@ -16,6 +16,7 @@ import { Socket } from 'socket.io';
   cors: {
     origin: '*',
   },
+  maxHttpBufferSize: 100 * 1024 * 1024,
 })
 export class TemplateGateway implements OnGatewayInit {
   constructor(
@@ -77,15 +78,14 @@ export class TemplateGateway implements OnGatewayInit {
   async getReport(
     @MessageBody() reportData,
     @ConnectedSocket() client: Socket,
-  ) {}
+  ) {
+    console.log('report');
+  }
 
   // Yjs collaborative-editing channel for templates. Mirrors the report
   // gateway protocol; see comments there.
   @SubscribeMessage('template-yjs-join')
-  async yjsJoin(
-    @MessageBody() payload,
-    @ConnectedSocket() client: Socket,
-  ) {
+  async yjsJoin(@MessageBody() payload, @ConnectedSocket() client: Socket) {
     const template = await this.templateService.findOrCreateTemplate(
       payload.docReference,
       payload.userId,
@@ -108,10 +108,7 @@ export class TemplateGateway implements OnGatewayInit {
   }
 
   @SubscribeMessage('template-yjs-update')
-  async yjsUpdate(
-    @MessageBody() payload,
-    @ConnectedSocket() client: Socket,
-  ) {
+  async yjsUpdate(@MessageBody() payload, @ConnectedSocket() client: Socket) {
     const update = Buffer.isBuffer(payload.update)
       ? payload.update
       : Buffer.from(payload.update);
